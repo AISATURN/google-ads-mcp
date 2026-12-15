@@ -24,6 +24,7 @@ import { registerPmaxTools } from "./tools/pmax.js";
 import { registerDsaTools } from "./tools/dsa.js";
 import { registerBrandTools } from "./tools/brand.js";
 import { registerAccountTools } from "./tools/account.js";
+import { registerDemandGenTools } from "./tools/demandGen.js";
 
 export const TOOL_NAMES = [
   "google_ads_add_asset_group_assets",
@@ -99,6 +100,7 @@ export function buildMcpServer(): McpServer {
   registerDsaTools(server);
   registerBrandTools(server);
   registerAccountTools(server);
+  registerDemandGenTools(server);
 
   return server;
 }

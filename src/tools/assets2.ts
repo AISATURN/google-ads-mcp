@@ -9,6 +9,7 @@ import type { resources } from "google-ads-api";
 import { z } from "zod";
 import { getCustomer, formatGoogleAdsError } from "../client.js";
 import { ResponseFormat, ok, fail, toJson } from "../format.js";
+import { fetchPublicImage } from "../imageFetch.js";
 
 function idFromResourceName(rn: string | null | undefined): string {
   return rn?.split("/").pop() ?? "";
@@ -51,11 +52,8 @@ Returns (json): { "asset_resource_name": string, "asset_id": string, "linked_to_
         const customer = getCustomer(args.customer_id);
         const customerId = customer.credentials.customer_id;
 
-        // Fetch image bytes.
-        const res = await fetch(args.image_url);
-        if (!res.ok) return fail(`Failed to download image (${res.status} ${res.statusText}) from ${args.image_url}`);
-        const bytes = Buffer.from(await res.arrayBuffer());
-        if (bytes.length === 0) return fail("Downloaded image is empty.");
+        // Fetch image bytes (public hosts only, 5 MB cap, timeout).
+        const bytes = await fetchPublicImage(args.image_url);
 
         const asset: resources.IAsset = {
           name: args.name,

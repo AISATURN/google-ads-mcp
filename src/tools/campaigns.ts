@@ -171,7 +171,7 @@ Returns (json):
       .enum(CHANNEL_TYPES)
       .default("SEARCH")
       .describe(
-        "Advertising channel. SEARCH and DISPLAY are fully supported end-to-end. " +
+        "Advertising channel. SEARCH, DISPLAY and DEMAND_GEN are fully supported end-to-end. " +
           "SHOPPING/VIDEO/PERFORMANCE_MAX can be created but need extra setup not covered here.",
       ),
     daily_budget: z
@@ -199,6 +199,11 @@ Returns (json):
       .positive()
       .optional()
       .describe("Target ROAS (e.g. 4.0 = 400%) — only used with MAXIMIZE_CONVERSION_VALUE."),
+    target_cpa: z
+      .number()
+      .positive()
+      .optional()
+      .describe("Target CPA in account currency (e.g. 150 = 150.00 per conversion) — only used with MAXIMIZE_CONVERSIONS."),
     enhanced_cpc: z
       .boolean()
       .default(false)
@@ -252,11 +257,12 @@ You must provide exactly one of:
 Args:
   - name (string): Campaign name
   - customer_id (string, optional): defaults to GOOGLE_ADS_CUSTOMER_ID
-  - channel_type (enum): SEARCH (default) | DISPLAY | SHOPPING | VIDEO | PERFORMANCE_MAX
+  - channel_type (enum): SEARCH (default) | DISPLAY | SHOPPING | VIDEO | PERFORMANCE_MAX | DEMAND_GEN
   - daily_budget (number, optional) | budget_resource_name (string, optional): exactly one required
   - bidding_strategy (enum): MANUAL_CPC | MAXIMIZE_CLICKS (default) | MAXIMIZE_CONVERSIONS | MAXIMIZE_CONVERSION_VALUE
   - status ('ENABLED' | 'PAUSED'): default 'PAUSED'
   - target_roas (number, optional): for MAXIMIZE_CONVERSION_VALUE
+  - target_cpa (number, optional): for MAXIMIZE_CONVERSIONS
   - enhanced_cpc (boolean): for MANUAL_CPC
   - start_date / end_date (YYYY-MM-DD, optional)
   - target_google_search / target_search_network / target_content_network / target_partner_search_network (boolean, optional)
@@ -266,7 +272,9 @@ Returns (json):
   { "resource_name": string, "campaign_id": string, "name": string, "status": string,
     "channel_type": string, "bidding_strategy": string, "budget_resource_name": string, "customer_id": string }
 
-Next steps after creating a SEARCH campaign: google_ads_create_ad_group → google_ads_add_keywords → google_ads_create_responsive_search_ad, then google_ads_update_campaign_status to ENABLED.`,
+Next steps after creating a SEARCH campaign: google_ads_create_ad_group → google_ads_add_keywords → google_ads_create_responsive_search_ad, then google_ads_update_campaign_status to ENABLED.
+
+Next steps after creating a DEMAND_GEN campaign (MANUAL_CPC is not allowed; network settings do not apply): google_ads_create_demand_gen_ad_group → google_ads_create_demand_gen_multi_asset_ad / google_ads_create_demand_gen_video_ad / google_ads_create_demand_gen_carousel_ad, set geo/language targeting, then google_ads_update_campaign_status to ENABLED.`,
       inputSchema: createCampaignInput.shape,
       outputSchema: createCampaignOutput.shape,
       annotations: {
@@ -285,6 +293,26 @@ Next steps after creating a SEARCH campaign: google_ads_create_ad_group → goog
           return fail(
             "Provide exactly one of 'daily_budget' (to create a budget inline) or " +
               "'budget_resource_name' (to attach an existing budget).",
+          );
+        }
+
+        if (typeof args.target_cpa === "number" && args.bidding_strategy !== "MAXIMIZE_CONVERSIONS") {
+          return fail(
+            `'target_cpa' only applies with bidding_strategy MAXIMIZE_CONVERSIONS (got ${args.bidding_strategy}). ` +
+              "Set bidding_strategy to MAXIMIZE_CONVERSIONS or drop target_cpa.",
+          );
+        }
+        if (typeof args.target_roas === "number" && args.bidding_strategy !== "MAXIMIZE_CONVERSION_VALUE") {
+          return fail(
+            `'target_roas' only applies with bidding_strategy MAXIMIZE_CONVERSION_VALUE (got ${args.bidding_strategy}). ` +
+              "Set bidding_strategy to MAXIMIZE_CONVERSION_VALUE or drop target_roas.",
+          );
+        }
+
+        if (args.channel_type === "DEMAND_GEN" && args.bidding_strategy === "MANUAL_CPC") {
+          return fail(
+            "DEMAND_GEN campaigns do not support MANUAL_CPC. Use MAXIMIZE_CLICKS, MAXIMIZE_CONVERSIONS " +
+              "(optionally with target_cpa) or MAXIMIZE_CONVERSION_VALUE (optionally with target_roas).",
           );
         }
 
@@ -316,7 +344,8 @@ Next steps after creating a SEARCH campaign: google_ads_create_ad_group → goog
             campaign.target_spend = {};
             break;
           case "MAXIMIZE_CONVERSIONS":
-            campaign.maximize_conversions = {};
+            campaign.maximize_conversions =
+              typeof args.target_cpa === "number" ? { target_cpa_micros: toMicros(args.target_cpa) } : {};
             break;
           case "MAXIMIZE_CONVERSION_VALUE":
             campaign.maximize_conversion_value =
