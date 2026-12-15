@@ -19,6 +19,7 @@ export const CHARACTER_LIMIT = 25000;
  * tools in this server. SHOPPING, VIDEO and PERFORMANCE_MAX campaigns can be
  * created but require additional setup (asset groups, listing groups, linked
  * Merchant Center / YouTube assets) that is outside this server's scope.
+ * DEMAND_GEN works end-to-end with the tools in src/tools/demandGen.ts.
  */
 export const CHANNEL_TYPES = [
   "SEARCH",
@@ -26,6 +27,7 @@ export const CHANNEL_TYPES = [
   "SHOPPING",
   "VIDEO",
   "PERFORMANCE_MAX",
+  "DEMAND_GEN",
 ] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 

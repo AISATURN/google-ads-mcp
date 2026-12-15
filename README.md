@@ -232,7 +232,7 @@ Don't know the account ID? Start with `google_ads_list_accessible_customers`.
 ## Notes & limitations
 
 - **Currency & micros:** budgets/bids are entered in your account's currency units (e.g. `50` = 50.00/day). The server converts to "micros" internally.
-- **Channel coverage:** `SEARCH` and `DISPLAY` are supported end-to-end. `SHOPPING`, `VIDEO`, and `PERFORMANCE_MAX` campaigns can be *created*, but require extra setup (asset groups, listing groups, linked Merchant Center / YouTube assets) not covered by this server.
+- **Channel coverage:** `SEARCH`, `DISPLAY` and `DEMAND_GEN` are supported end-to-end (Demand Gen: `google_ads_create_demand_gen_ad_group` plus multi-asset image, video responsive and carousel ad tools). `SHOPPING`, `VIDEO`, and `PERFORMANCE_MAX` campaigns can be *created*, but require extra setup (asset groups, listing groups, linked Merchant Center / YouTube assets) not covered by this server.
 - **Bidding strategies:** `MANUAL_CPC`, `MAXIMIZE_CLICKS` (default — no conversion tracking required), `MAXIMIZE_CONVERSIONS`, `MAXIMIZE_CONVERSION_VALUE` (optional `target_roas`).
 - **Atomicity:** when `create_campaign` makes a budget inline and the campaign step then fails, the budget may remain. Reuse it or remove it manually.
 - **GAQL is read-only**, so `google_ads_run_gaql` can never modify the account. Field reference: <https://developers.google.com/google-ads/api/fields/v23/overview>.
