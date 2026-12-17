@@ -52,6 +52,12 @@ function resolveParent(
   return { ok: true, value: resourceName as string };
 }
 
+/** Webpage-condition operator per operand: only URL lets the caller choose. */
+function operatorFor(operand: string, requested: "CONTAINS" | "EQUALS"): "CONTAINS" | "EQUALS" {
+  if (operand === "URL") return requested;
+  return operand === "CUSTOM_LABEL" || operand === "CATEGORY" ? "EQUALS" : "CONTAINS";
+}
+
 export function registerDsaTools(server: McpServer): void {
   // ---- create_dsa_ad_group ---------------------------------------------------
   const createDsaAdGroupInput = z.object({
@@ -162,15 +168,24 @@ Returns (json):
     targets: z
       .array(
         z.object({
+          operand: z
+            .enum(["URL", "CUSTOM_LABEL", "PAGE_TITLE", "PAGE_CONTENT", "CATEGORY"])
+            .default("URL")
+            .describe(
+              "What the rule matches: URL (default), CUSTOM_LABEL (page-feed label, EQUALS only), PAGE_TITLE, PAGE_CONTENT, or CATEGORY.",
+            ),
           match: z
             .enum(["CONTAINS", "EQUALS"])
             .default("CONTAINS")
-            .describe("URL match: CONTAINS (substring, e.g. 'iphone-15') or EQUALS (exact URL). Default CONTAINS."),
+            .describe(
+              "URL only: CONTAINS (substring, e.g. 'iphone-15') or EQUALS (exact URL). Default CONTAINS. " +
+                "Other operands use their only valid operator: CUSTOM_LABEL and CATEGORY → EQUALS, PAGE_TITLE and PAGE_CONTENT → CONTAINS.",
+            ),
           value: z
             .string()
             .min(1)
             .max(2048)
-            .describe("The URL substring (for CONTAINS) or full URL (for EQUALS) to match."),
+            .describe("The value to match: URL substring/full URL, page-feed label, title or content text, or category."),
           negative: z
             .boolean()
             .default(false)
@@ -196,7 +211,13 @@ Returns (json):
     positive_count: z.number(),
     negative_count: z.number(),
     targets: z.array(
-      z.object({ match: z.string(), value: z.string(), negative: z.boolean(), resource_name: z.string() }),
+      z.object({
+        operand: z.string(),
+        match: z.string(),
+        value: z.string(),
+        negative: z.boolean(),
+        resource_name: z.string(),
+      }),
     ),
     customer_id: z.string(),
   });
@@ -211,7 +232,8 @@ Each target is one webpage criterion with a single URL condition. For OR logic a
 
 Args:
   - ad_group_id (string, optional) | ad_group_resource_name (string, optional): exactly one required
-  - targets (array, 1-1000): each { match: 'CONTAINS'|'EQUALS' (default CONTAINS), value: string, negative?: boolean, name?: string }
+  - targets (array, 1-1000): each { operand?: 'URL'|'CUSTOM_LABEL'|'PAGE_TITLE'|'PAGE_CONTENT'|'CATEGORY' (default URL), match: 'CONTAINS'|'EQUALS' (default CONTAINS), value: string, negative?: boolean, name?: string }
+    Use operand CUSTOM_LABEL to target the labels of a page feed added with google_ads_add_dsa_page_feed.
   - customer_id (string, optional): defaults to GOOGLE_ADS_CUSTOMER_ID
   - response_format ('markdown' | 'json'): default 'markdown'
 
@@ -240,12 +262,13 @@ Returns (json):
         if (!parent.ok) return fail(parent.error);
 
         const criteria: resources.IAdGroupCriterion[] = args.targets.map((t) => {
+          const operator = operatorFor(t.operand, t.match);
           const criterion: resources.IAdGroupCriterion = {
             ad_group: parent.value,
             negative: t.negative,
             webpage: {
-              criterion_name: t.name ?? `URL ${t.match} ${t.value}`,
-              conditions: [{ operand: "URL", operator: t.match, argument: t.value }],
+              criterion_name: t.name ?? `${t.operand} ${operator} ${t.value}`,
+              conditions: [{ operand: t.operand, operator, argument: t.value }],
             } as common.IWebpageInfo,
           };
           // Positive criteria carry a status; negative criteria do not take one.
@@ -259,7 +282,8 @@ Returns (json):
           return fail("Target creation returned no results — no dynamic page targets were added.");
         }
         const targets = args.targets.map((t, i) => ({
-          match: t.match,
+          operand: t.operand,
+          match: operatorFor(t.operand, t.match),
           value: t.value,
           negative: t.negative,
           resource_name: resourceNames[i] ?? "",
@@ -280,7 +304,7 @@ Returns (json):
         const lines = [
           `✅ Added ${targets.length} dynamic page target(s) to ad group ${idFromResourceName(parent.value)} (${positiveCount} positive, ${negativeCount} negative):`,
           ``,
-          ...targets.map((t) => `- ${t.negative ? "🚫 exclude" : "✅ target"} URL ${t.match} \`${t.value}\``),
+          ...targets.map((t) => `- ${t.negative ? "🚫 exclude" : "✅ target"} ${t.operand} ${t.match} \`${t.value}\``),
         ];
         return ok(lines.join("\n"), output);
       } catch (error) {

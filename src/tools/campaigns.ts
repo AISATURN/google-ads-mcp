@@ -40,6 +40,16 @@ function idFromResourceName(resourceName: string | null | undefined): string {
   return resourceName?.split("/").pop() ?? "";
 }
 
+/** Reduces a pasted domain or URL to its bare host name (no scheme, port, path, query or userinfo). */
+export function normalizeDomain(value: string): string {
+  const raw = value.trim();
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.toLowerCase();
+  } catch {
+    return raw.toLowerCase();
+  }
+}
+
 /** Escapes single quotes for safe embedding inside GAQL string literals. */
 function gaqlString(value: string): string {
   return value.replace(/'/g, "\\'");
@@ -171,8 +181,9 @@ Returns (json):
       .enum(CHANNEL_TYPES)
       .default("SEARCH")
       .describe(
-        "Advertising channel. SEARCH, DISPLAY and DEMAND_GEN are fully supported end-to-end. " +
-          "SHOPPING/VIDEO/PERFORMANCE_MAX can be created but need extra setup not covered here.",
+        "Advertising channel. SEARCH (incl. DSA via dsa_domain), DISPLAY and DEMAND_GEN are fully supported end-to-end. " +
+          "For PERFORMANCE_MAX use google_ads_create_pmax_campaign instead (PMax must be created atomically with its asset group). " +
+          "SHOPPING/VIDEO can be created but need extra setup not covered here.",
       ),
     daily_budget: z
       .number()
@@ -228,6 +239,24 @@ Returns (json):
       .describe(
         "Whether the campaign contains EU political advertising (required declaration as of API v23; default: false).",
       ),
+    dsa_domain: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "SEARCH only: turns the campaign into a Dynamic Search Ads campaign for this domain (e.g. 'example.com', no scheme). " +
+          "Then add DSA ad groups with google_ads_create_dsa_ad_group.",
+      ),
+    dsa_language_code: z
+      .string()
+      .min(2)
+      .max(5)
+      .optional()
+      .describe("DSA only: language of the domain's pages (e.g. 'tr', 'en'). Required with dsa_domain."),
+    dsa_use_supplied_urls_only: z
+      .boolean()
+      .optional()
+      .describe("DSA only: serve only on URLs from attached page feeds (see google_ads_add_dsa_page_feed). Default false."),
     response_format: z.nativeEnum(ResponseFormat).default(ResponseFormat.MARKDOWN),
   });
 
@@ -266,11 +295,16 @@ Args:
   - enhanced_cpc (boolean): for MANUAL_CPC
   - start_date / end_date (YYYY-MM-DD, optional)
   - target_google_search / target_search_network / target_content_network / target_partner_search_network (boolean, optional)
+  - dsa_domain (string, optional) + dsa_language_code (string, required with dsa_domain) + dsa_use_supplied_urls_only (boolean, optional): SEARCH only, makes it a DSA campaign
   - response_format ('markdown' | 'json'): default 'markdown'
 
 Returns (json):
   { "resource_name": string, "campaign_id": string, "name": string, "status": string,
     "channel_type": string, "bidding_strategy": string, "budget_resource_name": string, "customer_id": string }
+
+For PERFORMANCE_MAX use google_ads_create_pmax_campaign (this tool refuses it).
+
+Next steps after creating a DSA campaign (SEARCH + dsa_domain): google_ads_create_dsa_ad_group → google_ads_add_dynamic_page_targets → google_ads_create_dynamic_search_ad, then google_ads_update_campaign_status to ENABLED.
 
 Next steps after creating a SEARCH campaign: google_ads_create_ad_group → google_ads_add_keywords → google_ads_create_responsive_search_ad, then google_ads_update_campaign_status to ENABLED.
 
@@ -316,6 +350,25 @@ Next steps after creating a DEMAND_GEN campaign (MANUAL_CPC is not allowed; netw
           );
         }
 
+        if (args.channel_type === "PERFORMANCE_MAX") {
+          return fail(
+            "Performance Max campaigns must be created together with an asset group and its required assets in one request. " +
+              "Use google_ads_create_pmax_campaign instead.",
+          );
+        }
+        const wantsDsa =
+          typeof args.dsa_domain === "string" ||
+          typeof args.dsa_language_code === "string" ||
+          args.dsa_use_supplied_urls_only === true;
+        if (wantsDsa) {
+          if (args.channel_type !== "SEARCH") {
+            return fail(`DSA settings only apply to SEARCH campaigns (got ${args.channel_type}).`);
+          }
+          if (!args.dsa_domain || !args.dsa_language_code) {
+            return fail("A DSA campaign needs both 'dsa_domain' and 'dsa_language_code'.");
+          }
+        }
+
         const customer = getCustomer(args.customer_id);
         const customerId = customer.credentials.customer_id;
 
@@ -333,6 +386,13 @@ Next steps after creating a DEMAND_GEN campaign (MANUAL_CPC is not allowed; netw
         if (args.end_date) campaign.end_date_time = toCampaignDateTime(args.end_date, "end");
         if (args.channel_type === "SEARCH" || args.channel_type === "DISPLAY") {
           campaign.network_settings = buildNetworkSettings(args.channel_type, args);
+        }
+        if (wantsDsa) {
+          campaign.dynamic_search_ads_setting = {
+            domain_name: normalizeDomain(args.dsa_domain as string),
+            language_code: (args.dsa_language_code as string).toLowerCase(),
+            use_supplied_urls_only: args.dsa_use_supplied_urls_only ?? false,
+          };
         }
 
         // Apply the bidding strategy one-of.
@@ -408,7 +468,7 @@ Next steps after creating a DEMAND_GEN campaign (MANUAL_CPC is not allowed; netw
         const lines = [
           `✅ Created campaign **${args.name}** (${output.campaign_id})`,
           `- **Status**: ${args.status}${args.status === "PAUSED" ? " — enable it with google_ads_update_campaign_status when ready" : ""}`,
-          `- **Channel**: ${args.channel_type}`,
+          `- **Channel**: ${args.channel_type}${wantsDsa ? ` (DSA — ${normalizeDomain(args.dsa_domain as string)}, ${args.dsa_language_code})` : ""}`,
           `- **Bidding**: ${args.bidding_strategy}`,
           `- **Budget**: \`${budgetResourceName}\`${hasBudget ? ` (${args.daily_budget}/day)` : ""}`,
           `- **Resource**: \`${resourceName}\``,
