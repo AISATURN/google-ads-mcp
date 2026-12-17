@@ -22,6 +22,8 @@ import { registerExclusionTools } from "./tools/exclusions.js";
 import { registerRecommendationTools } from "./tools/recommendations.js";
 import { registerPmaxTools } from "./tools/pmax.js";
 import { registerDsaTools } from "./tools/dsa.js";
+import { registerDsaSetupTools } from "./tools/dsaSetup.js";
+import { registerPmaxCampaignTools } from "./tools/pmaxCampaign.js";
 import { registerBrandTools } from "./tools/brand.js";
 import { registerAccountTools } from "./tools/account.js";
 import { registerDemandGenTools } from "./tools/demandGen.js";
@@ -29,6 +31,7 @@ import { registerDemandGenTools } from "./tools/demandGen.js";
 export const TOOL_NAMES = [
   "google_ads_add_asset_group_assets",
   "google_ads_add_campaign_assets",
+  "google_ads_add_dsa_page_feed",
   "google_ads_add_dynamic_page_targets",
   "google_ads_add_image_asset",
   "google_ads_add_keywords",
@@ -42,8 +45,13 @@ export const TOOL_NAMES = [
   "google_ads_create_campaign_budget",
   "google_ads_create_conversion_action",
   "google_ads_create_customer_client",
+  "google_ads_create_demand_gen_ad_group",
+  "google_ads_create_demand_gen_carousel_ad",
+  "google_ads_create_demand_gen_multi_asset_ad",
+  "google_ads_create_demand_gen_video_ad",
   "google_ads_create_dsa_ad_group",
   "google_ads_create_dynamic_search_ad",
+  "google_ads_create_pmax_campaign",
   "google_ads_create_responsive_search_ad",
   "google_ads_create_responsive_search_ad_advanced",
   "google_ads_create_shared_negative_list",
@@ -68,11 +76,13 @@ export const TOOL_NAMES = [
   "google_ads_set_geo_targeting",
   "google_ads_set_language_targeting",
   "google_ads_set_location_bid_modifier",
+  "google_ads_set_pmax_listing_groups",
   "google_ads_suggest_brands",
   "google_ads_update_ad_group",
   "google_ads_update_ad_status",
   "google_ads_update_campaign_bidding",
   "google_ads_update_campaign_budget",
+  "google_ads_update_campaign_dsa_settings",
   "google_ads_update_campaign_network_settings",
   "google_ads_update_campaign_status",
   "google_ads_update_keywords",
@@ -98,6 +108,8 @@ export function buildMcpServer(): McpServer {
   registerRecommendationTools(server);
   registerPmaxTools(server);
   registerDsaTools(server);
+  registerDsaSetupTools(server);
+  registerPmaxCampaignTools(server);
   registerBrandTools(server);
   registerAccountTools(server);
   registerDemandGenTools(server);
